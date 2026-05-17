@@ -23,6 +23,8 @@ if _BACKEND_DIR not in sys.path:
 
 from app.parsing.cubicasa import load_model, infer, extract_polygons, ROOM_CLASSES
 from app.parsing.adapter import build_scene, _ROOM_CLASS_MAP
+from app.parsing.ocr import run_ocr, classify_boxes
+from app.parsing.labels import apply_label_fusion
 
 
 def _load_image(path: str) -> np.ndarray:
@@ -76,9 +78,15 @@ def _draw_debug(
 
         cx = int(pts[:, 0].mean())
         cy = int(pts[:, 1].mean())
-        label = f"{room.type} ({room.model_confidence:.2f})"
-        cv2.putText(vis, label, (cx - 40, cy), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.4, (0, 0, 0), 1, cv2.LINE_AA)
+        # Show model_top → fused_type with * when they differ
+        model_top = room.model_top_class.lower().replace(" ", "_")
+        fused = room.type
+        if fused != model_top:
+            label = f"{model_top}→{fused}* ({room.model_confidence:.2f})"
+        else:
+            label = f"{fused} ({room.model_confidence:.2f})"
+        cv2.putText(vis, label, (cx - 50, cy), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.35, (0, 0, 0), 1, cv2.LINE_AA)
 
     # Draw walls (red outlines)
     for wall in scene.walls:
@@ -139,16 +147,41 @@ def main() -> None:
         image_shape=image.shape[:2],
     )
 
+    print("Running OCR...")
+    raw_ocr = run_ocr(image)
+    classified_ocr = classify_boxes(raw_ocr)
+    scene.ocr_boxes = classified_ocr
+    labels = [b for b in classified_ocr if b.role == "label"]
+    dims = [b for b in classified_ocr if b.role == "dimension"]
+    print(f"  {len(classified_ocr)} boxes: {len(labels)} labels, {len(dims)} dimensions")
+    for b in classified_ocr:
+        print(f"    [{b.role:9s}] conf={b.confidence:.2f}  {b.text!r}")
+
+    print("Fusing model predictions with OCR labels...")
+    # Snapshot model_top_class before fusion consumes model_softmax
+    pre_fusion = {r.id: r.model_top_class for r in scene.rooms}
+    apply_label_fusion(scene, classified_ocr)
+
+    print("\nRoom fusion summary:")
+    print(f"  {'room_id':8s}  {'model_top':20s}  {'model_conf':10s}  {'label_text':25s}  {'fused_type':20s}  {'source':6s}")
+    for room in scene.rooms:
+        print(
+            f"  {room.id[:8]}  {pre_fusion[room.id]:20s}  "
+            f"{room.model_confidence:.3f}       "
+            f"{(room.label_text or ''):25s}  "
+            f"{room.type:20s}  {room.type_source}"
+        )
+
     warnings = scene.metadata.get("warnings", [])
     if warnings:
-        print(f"  Warnings ({len(warnings)}):")
+        print(f"\n  Warnings ({len(warnings)}):")
         for w in warnings:
             print(f"    - {w}")
 
     os.makedirs(os.path.dirname(args.output) or ".", exist_ok=True)
     with open(args.output, "w") as f:
         f.write(scene.model_dump_json(indent=2))
-    print(f"Scene JSON saved: {args.output}")
+    print(f"\nScene JSON saved: {args.output}")
 
     _draw_debug(image, scene, args.debug_image)
 
