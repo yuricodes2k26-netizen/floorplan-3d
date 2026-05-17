@@ -162,11 +162,17 @@ def _merge_multiline(boxes: list[OcrBox]) -> list[OcrBox]:
     return merged
 
 
+_CONF_THRESHOLD_LABEL = 0.70   # plain words OCR well
+_CONF_THRESHOLD_DIM   = 0.35   # feet/inch marks score lower — use a relaxed cutoff
+
+
 def run_ocr(image: np.ndarray) -> list[OcrBox]:
     """Run EasyOCR on the image. Returns classified, merged OcrBox list.
 
     Pipeline:
-      1. Detect raw boxes; drop confidence < 0.7.
+      1. Detect raw boxes.
+         - Dimension-pattern text: keep if conf >= 0.35 (special chars score lower).
+         - Everything else: keep if conf >= 0.70.
       2. Pre-classify each box individually (dimension / label / unknown).
       3. Merge vertically adjacent boxes with compatible roles only.
     """
@@ -177,12 +183,15 @@ def run_ocr(image: np.ndarray) -> list[OcrBox]:
 
     boxes: list[OcrBox] = []
     for bbox, text, conf in raw_results:
-        if conf < 0.7:
-            log.debug("OCR box dropped (low conf %.2f): %r", conf, text)
+        text = text.strip()
+        is_dim = bool(_DIM_METRIC.search(text) or _DIM_IMPERIAL.search(text))
+        threshold = _CONF_THRESHOLD_DIM if is_dim else _CONF_THRESHOLD_LABEL
+        if conf < threshold:
+            log.debug("OCR box dropped (conf %.2f < %.2f): %r", conf, threshold, text)
             continue
-        role = _classify_role(text.strip())
+        role = _classify_role(text)
         boxes.append(OcrBox(
-            text=text.strip(),
+            text=text,
             polygon=_bbox_to_vec2(bbox),
             confidence=float(conf),
             role=role,
