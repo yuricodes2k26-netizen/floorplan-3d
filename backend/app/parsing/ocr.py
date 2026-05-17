@@ -67,16 +67,37 @@ def _overlap_1d(a_min: float, a_max: float, b_min: float, b_max: float) -> float
     return overlap / shorter if shorter > 0 else 0.0
 
 
+def _classify_role(text: str) -> str:
+    """Pre-classify a single text string as 'dimension', 'label', or 'unknown'.
+
+    Used before merging so we never collapse a label box into a dimension box.
+    Lazy-imports classify_label to avoid a circular dependency at module load time.
+    """
+    from app.parsing.labels import classify_label  # lazy — avoid circular import
+
+    if _DIM_METRIC.search(text) or _DIM_IMPERIAL.search(text):
+        return "dimension"
+    room_type, _ = classify_label(text)
+    if room_type is not None:
+        return "label"
+    return "unknown"
+
+
 def _merge_multiline(boxes: list[OcrBox]) -> list[OcrBox]:
     """Merge vertically adjacent boxes that form multi-line labels.
 
     Criteria: vertical gap < 1.5 × line_height AND horizontal overlap > 50%.
+    Boxes with incompatible roles are never merged — a label box will not be
+    absorbed into a dimension box and vice versa.
     """
     if not boxes:
         return boxes
 
     # Sort top-to-bottom, then left-to-right
-    sorted_boxes = sorted(boxes, key=lambda b: (_bbox_bounds(b.polygon)[1], _bbox_bounds(b.polygon)[0]))
+    sorted_boxes = sorted(
+        boxes,
+        key=lambda b: (_bbox_bounds(b.polygon)[1], _bbox_bounds(b.polygon)[0]),
+    )
     merged: list[OcrBox] = []
     used = [False] * len(sorted_boxes)
 
@@ -86,6 +107,7 @@ def _merge_multiline(boxes: list[OcrBox]) -> list[OcrBox]:
         xmin_i, ymin_i, xmax_i, ymax_i = _bbox_bounds(box.polygon)
         h_i = ymax_i - ymin_i
         group_text = box.text
+        group_role = box.role
         group_conf = box.confidence
         group_xmin, group_ymin = xmin_i, ymin_i
         group_xmax, group_ymax = xmax_i, ymax_i
@@ -94,6 +116,11 @@ def _merge_multiline(boxes: list[OcrBox]) -> list[OcrBox]:
         for j, other in enumerate(sorted_boxes):
             if used[j]:
                 continue
+
+            # Never merge boxes with incompatible roles
+            if other.role != "unknown" and group_role != "unknown" and other.role != group_role:
+                continue
+
             xmin_j, ymin_j, xmax_j, ymax_j = _bbox_bounds(other.polygon)
             h_j = ymax_j - ymin_j
             line_height = max(h_i, h_j)
@@ -108,7 +135,10 @@ def _merge_multiline(boxes: list[OcrBox]) -> list[OcrBox]:
             if horiz_overlap < 0.5:
                 continue
 
-            # Merge
+            # Adopt other's role if it's more specific than 'unknown'
+            if group_role == "unknown" and other.role != "unknown":
+                group_role = other.role
+
             group_text = group_text + " " + other.text
             group_conf = min(group_conf, other.confidence)
             group_xmin = min(group_xmin, xmin_j)
@@ -126,16 +156,19 @@ def _merge_multiline(boxes: list[OcrBox]) -> list[OcrBox]:
                 Vec2(x=group_xmin, y=group_ymax),
             ],
             confidence=group_conf,
-            role="unknown",
+            role=group_role,
         ))
 
     return merged
 
 
 def run_ocr(image: np.ndarray) -> list[OcrBox]:
-    """Run EasyOCR on the image. Returns OcrBox list with role='unknown'.
+    """Run EasyOCR on the image. Returns classified, merged OcrBox list.
 
-    Filters boxes with confidence < 0.7 and performs multi-line merging.
+    Pipeline:
+      1. Detect raw boxes; drop confidence < 0.7.
+      2. Pre-classify each box individually (dimension / label / unknown).
+      3. Merge vertically adjacent boxes with compatible roles only.
     """
     import easyocr  # lazy import — heavy load
 
@@ -147,11 +180,12 @@ def run_ocr(image: np.ndarray) -> list[OcrBox]:
         if conf < 0.7:
             log.debug("OCR box dropped (low conf %.2f): %r", conf, text)
             continue
+        role = _classify_role(text.strip())
         boxes.append(OcrBox(
             text=text.strip(),
             polygon=_bbox_to_vec2(bbox),
             confidence=float(conf),
-            role="unknown",
+            role=role,
         ))
 
     boxes = _merge_multiline(boxes)
@@ -160,26 +194,23 @@ def run_ocr(image: np.ndarray) -> list[OcrBox]:
 
 
 def classify_boxes(boxes: list[OcrBox]) -> list[OcrBox]:
-    """Assign role to each OCR box.
-
-    Dimension detection takes priority over label matching.
-    Sets role to 'dimension', 'label', or 'unknown'.
+    """Re-classify boxes after merging (roles are already set; this is a no-op
+    for boxes that were pre-classified, but re-runs classification on any box
+    whose role is still 'unknown' after merging).
     """
-    from app.parsing.labels import classify_label  # avoid circular import
+    from app.parsing.labels import classify_label  # lazy import
 
     classified: list[OcrBox] = []
     for box in boxes:
+        if box.role != "unknown":
+            classified.append(box)
+            continue
         text = box.text.strip()
-        role = "unknown"
-
-        # Dimension takes priority
         if _DIM_METRIC.search(text) or _DIM_IMPERIAL.search(text):
             role = "dimension"
         else:
-            room_type, label_conf = classify_label(text)
-            if room_type is not None:
-                role = "label"
-
+            room_type, _ = classify_label(text)
+            role = "label" if room_type is not None else "unknown"
         classified.append(box.model_copy(update={"role": role}))
 
     return classified
