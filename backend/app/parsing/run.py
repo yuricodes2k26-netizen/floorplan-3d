@@ -25,6 +25,7 @@ from app.parsing.cubicasa import load_model, infer, extract_polygons, ROOM_CLASS
 from app.parsing.adapter import build_scene, _ROOM_CLASS_MAP
 from app.parsing.ocr import run_ocr, classify_boxes
 from app.parsing.labels import apply_label_fusion
+from app.parsing.scale import resolve_scale, _per_wall_candidates, _per_room_candidates, _door_width_candidates, parse_dimension_text
 
 
 def _load_image(path: str) -> np.ndarray:
@@ -104,6 +105,16 @@ def _draw_debug(
         cv2.putText(vis, opening.type[0].upper(), (cx + 4, cy - 4),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.35, marker_color, 1)
 
+    # Draw OCR boxes: labels=green, dimensions=magenta, unknown=gray
+    OCR_COLORS = {"label": (0, 200, 0), "dimension": (200, 0, 200), "unknown": (150, 150, 150)}
+    for box in scene.ocr_boxes:
+        pts = np.array([[v.x, v.y] for v in box.polygon], dtype=np.int32)
+        color = OCR_COLORS.get(box.role, (150, 150, 150))
+        cv2.polylines(vis, [pts], isClosed=True, color=color, thickness=2)
+        tx, ty = int(pts[:, 0].min()), int(pts[:, 1].min()) - 4
+        cv2.putText(vis, box.text, (tx, max(ty, 8)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.30, color, 1, cv2.LINE_AA)
+
     # Convert RGB → BGR for cv2.imwrite
     vis_bgr = cv2.cvtColor(vis, cv2.COLOR_RGB2BGR)
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
@@ -171,6 +182,31 @@ def main() -> None:
             f"{(room.label_text or ''):25s}  "
             f"{room.type:20s}  {room.type_source}"
         )
+
+    print("\nResolving scale...")
+    wall_cands  = _per_wall_candidates(scene)
+    room_cands  = _per_room_candidates(scene)
+    door_cands  = _door_width_candidates(scene)
+    print(f"  Per-wall candidates  ({len(wall_cands)}):")
+    for c in wall_cands:
+        print(f"    mpp={c.mpp:.6f}  {c.detail}")
+    print(f"  Per-room candidates  ({len(room_cands)}):")
+    for c in room_cands:
+        print(f"    mpp={c.mpp:.6f}  {c.detail}")
+    print(f"  Door-width candidates ({len(door_cands)}):")
+    for c in door_cands:
+        print(f"    mpp={c.mpp:.6f}  {c.detail}")
+
+    resolve_scale(scene)
+    if scene.meters_per_pixel is not None:
+        print(f"  → meters_per_pixel = {scene.meters_per_pixel:.6f}")
+        bounds = scene.bounds
+        if bounds:
+            w_m = bounds[1].x - bounds[0].x
+            h_m = bounds[1].y - bounds[0].y
+            print(f"  → plan dimensions  = {w_m:.2f}m × {h_m:.2f}m")
+    else:
+        print("  → scale_unresolved")
 
     warnings = scene.metadata.get("warnings", [])
     if warnings:
