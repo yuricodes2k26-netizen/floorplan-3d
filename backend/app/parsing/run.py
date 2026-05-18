@@ -4,7 +4,8 @@ Usage:
     python -m app.parsing.run assets/sample_plans/plan1.png \\
         --weights backend/weights/model_best_val_loss_var.pkl \\
         --output debug/plan1_scene.json \\
-        --debug-image debug/plan1_parsed.png
+        --debug-image debug/plan1_parsed.png \\
+        --glb debug/plan1_shell.glb
 """
 from __future__ import annotations
 
@@ -26,6 +27,9 @@ from app.parsing.adapter import build_scene, _ROOM_CLASS_MAP
 from app.parsing.ocr import run_ocr, classify_boxes
 from app.parsing.labels import apply_label_fusion
 from app.parsing.scale import resolve_scale, _per_wall_candidates, _per_room_candidates, _door_width_candidates, parse_dimension_text
+from app.geometry.shell import build_shell
+from app.geometry.boolean_ops import cut_openings
+from app.geometry.gltf_export import export_glb
 
 
 def _load_image(path: str) -> np.ndarray:
@@ -128,6 +132,7 @@ def main() -> None:
     parser.add_argument("--weights", default="backend/weights/model_best_val_loss_var.pkl")
     parser.add_argument("--output", default="debug/scene.json")
     parser.add_argument("--debug-image", default="debug/parsed.png")
+    parser.add_argument("--glb", default="debug/shell.glb")
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
 
@@ -220,6 +225,28 @@ def main() -> None:
     print(f"\nScene JSON saved: {args.output}")
 
     _draw_debug(image, scene, args.debug_image)
+
+    print("\nBuilding 3D shell...")
+    shell = build_shell(scene)
+    geom_counts = {
+        "walls":    sum(1 for k in shell.geometry if k.startswith("wall_")),
+        "floors":   sum(1 for k in shell.geometry if k.startswith("floor_")),
+        "ceilings": sum(1 for k in shell.geometry if k.startswith("ceiling_")),
+    }
+    print(f"  {geom_counts['walls']} wall meshes, {geom_counts['floors']} floors, {geom_counts['ceilings']} ceilings")
+
+    if scene.openings:
+        print(f"  Cutting {len(scene.openings)} opening(s) into walls...")
+        wall_meshes = {
+            k.removeprefix("wall_"): shell.geometry[k]
+            for k in shell.geometry if k.startswith("wall_")
+        }
+        wall_meshes_cut = cut_openings(wall_meshes, scene)
+        for wall_id, mesh in wall_meshes_cut.items():
+            shell.geometry[f"wall_{wall_id}"] = mesh
+
+    glb_path = export_glb(shell, scene, args.glb)
+    print(f"GLB saved: {glb_path}")
 
 
 if __name__ == "__main__":
