@@ -30,6 +30,7 @@ from app.parsing.scale import resolve_scale, _per_wall_candidates, _per_room_can
 from app.geometry.shell import build_shell
 from app.geometry.boolean_ops import cut_openings
 from app.geometry.gltf_export import export_glb
+from app.furniture.placer import place_all, embed_furniture_meshes
 
 
 def _load_image(path: str) -> np.ndarray:
@@ -245,8 +246,21 @@ def main() -> None:
         for wall_id, mesh in wall_meshes_cut.items():
             shell.geometry[f"wall_{wall_id}"] = mesh
 
+    print("\nPlacing furniture...")
+    place_all(scene)
+    print(f"  Placed {len(scene.furniture)} item(s):")
+    for fp in scene.furniture:
+        print(f"    {fp.model_id:20s}  pos=({fp.position.x:.2f}, {fp.position.y:.2f})  rot={fp.rotation_y:.2f}rad")
+
+    embed_furniture_meshes(shell, scene)
+    print(f"  Total scene geometry: {len(shell.geometry)} meshes")
+
+    # Re-save JSON with furniture field populated
+    with open(args.output, "w") as f:
+        f.write(scene.model_dump_json(indent=2))
+
     glb_path = export_glb(shell, scene, args.glb)
-    print(f"GLB saved: {glb_path}")
+    print(f"\nGLB saved: {glb_path}")
 
 
 if __name__ == "__main__":
