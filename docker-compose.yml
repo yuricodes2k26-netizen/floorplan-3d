@@ -1,0 +1,54 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - MODEL_WEIGHTS=/app/weights/model_best_val_loss_var.pkl
+    volumes:
+      - ./backend:/app
+      - ./backend/weights:/app/weights
+      - ./data:/app/data
+      - ./assets:/app/assets
+      - ./third_party:/app/third_party
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    command: celery -A app.tasks.pipeline.celery_app worker --loglevel=info --concurrency=1
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - MODEL_WEIGHTS=/app/weights/model_best_val_loss_var.pkl
+    volumes:
+      - ./backend:/app
+      - ./backend/weights:/app/weights
+      - ./data:/app/data
+      - ./assets:/app/assets
+      - ./third_party:/app/third_party
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  data:
