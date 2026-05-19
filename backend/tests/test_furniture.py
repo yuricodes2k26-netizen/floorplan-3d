@@ -72,13 +72,13 @@ def test_proxy_mesh_height_correct():
 
 def test_bedroom_template_has_bed():
     t = TEMPLATES["bedroom"]
-    cats = [s["category"] for s in t["required"]]
+    cats = [s["category"] for s in t["primary"]]
     assert "bed" in cats
 
 
 def test_living_room_template_has_sofa():
     t = TEMPLATES["living_room"]
-    cats = [s["category"] for s in t["required"]]
+    cats = [s["category"] for s in t["primary"]]
     assert "sofa" in cats
 
 

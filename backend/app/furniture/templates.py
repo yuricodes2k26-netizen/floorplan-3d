@@ -1,4 +1,4 @@
-"""Per-room-type furniture placement templates."""
+"""Per-room-type furniture placement templates (3-layer: primary → secondary → accent)."""
 from __future__ import annotations
 
 from typing import TypedDict
@@ -7,66 +7,132 @@ from typing import TypedDict
 class ItemSpec(TypedDict, total=False):
     category: str
     constraint: str
-    count: int  # default 1
+    count: int          # default 1
+    condition: str      # evaluated at placement time (see placer.py)
+    surface: str        # anchor surface category for surface-placed items
 
 
 class RoomTemplate(TypedDict):
-    required: list[ItemSpec]
-    optional: list[ItemSpec]
+    primary:   list[ItemSpec]
+    secondary: list[ItemSpec]
+    accent:    list[ItemSpec]
 
 
 TEMPLATES: dict[str, RoomTemplate] = {
     "bedroom": {
-        "required": [
+        "primary": [
             {"category": "bed", "constraint": "against_longest_wall"},
         ],
-        "optional": [
+        "secondary": [
             {"category": "nightstand", "constraint": "flanking_bed", "count": 2},
-            {"category": "wardrobe",   "constraint": "against_wall"},
+            {"category": "wardrobe",   "constraint": "against_wall",  "condition": "room_area>9"},
+            {"category": "dresser",    "constraint": "against_wall",  "condition": "room_area>12"},
+        ],
+        "accent": [
+            {"category": "area_rug_rect",   "constraint": "under_bed"},
+            {"category": "plant_potted_small","constraint": "corner"},
+            {"category": "floor_lamp",      "constraint": "corner"},
+            {"category": "wall_art_frame",  "constraint": "above_headboard"},
+            {"category": "curtain",         "constraint": "at_window"},
         ],
     },
+
     "living_room": {
-        "required": [
+        "primary": [
             {"category": "sofa", "constraint": "against_wall"},
         ],
-        "optional": [
+        "secondary": [
             {"category": "coffee_table", "constraint": "in_front_of_sofa"},
             {"category": "tv_stand",     "constraint": "facing_sofa"},
+            {"category": "armchair",     "constraint": "against_wall", "condition": "room_area>12"},
+        ],
+        "accent": [
+            {"category": "area_rug_rect",    "constraint": "under_coffee_table"},
+            {"category": "floor_lamp",       "constraint": "corner"},
+            {"category": "plant_potted_tall","constraint": "corner"},
+            {"category": "vase",             "constraint": "on_coffee_table"},
+            {"category": "curtain",          "constraint": "at_window"},
+            {"category": "pendant_light",    "constraint": "ceiling_center"},
         ],
     },
+
     "dining": {
-        "required": [
+        "primary": [
             {"category": "dining_table", "constraint": "center_of_room"},
         ],
-        "optional": [
+        "secondary": [
             {"category": "dining_chair", "constraint": "around_table", "count": 4},
         ],
+        "accent": [
+            {"category": "pendant_light",      "constraint": "ceiling_center"},
+            {"category": "vase",               "constraint": "on_dining_table"},
+            {"category": "plant_potted_small", "constraint": "corner"},
+            {"category": "curtain",            "constraint": "at_window"},
+        ],
     },
+
     "kitchen": {
-        "required": [],
-        "optional": [],
+        "primary": [],
+        "secondary": [],
+        "accent": [
+            {"category": "plant_potted_small", "constraint": "corner"},
+        ],
     },
+
     "bath": {
-        "required": [],
-        "optional": [],
+        "primary":   [],
+        "secondary": [],
+        "accent": [
+            {"category": "plant_potted_small", "constraint": "corner", "condition": "room_area>4"},
+        ],
     },
+
     "office": {
-        "required": [
+        "primary": [
             {"category": "desk", "constraint": "against_wall"},
         ],
-        "optional": [
+        "secondary": [
             {"category": "office_chair", "constraint": "in_front_of_desk"},
             {"category": "bookshelf",    "constraint": "against_wall"},
         ],
+        "accent": [
+            {"category": "area_rug_rect",      "constraint": "under_desk"},
+            {"category": "plant_potted_small", "constraint": "corner"},
+            {"category": "floor_lamp",         "constraint": "corner"},
+            {"category": "curtain",            "constraint": "at_window"},
+        ],
     },
+
+    "hallway": {
+        "primary":   [],
+        "secondary": [],
+        "accent": [
+            {"category": "plant_potted_tall", "constraint": "corner"},
+        ],
+    },
+
+    "entry": {
+        "primary":   [],
+        "secondary": [],
+        "accent": [
+            {"category": "plant_potted_tall", "constraint": "corner"},
+        ],
+    },
+
     "nursery": {
-        "required": [
+        "primary": [
             {"category": "crib", "constraint": "against_wall"},
         ],
-        "optional": [
+        "secondary": [
             {"category": "changing_table", "constraint": "against_wall"},
         ],
+        "accent": [
+            {"category": "plant_potted_small", "constraint": "corner"},
+        ],
     },
+
+    "storage": {"primary": [], "secondary": [], "accent": []},
+    "garage":  {"primary": [], "secondary": [], "accent": []},
 }
 
 TEMPLATES["study"] = TEMPLATES["office"]

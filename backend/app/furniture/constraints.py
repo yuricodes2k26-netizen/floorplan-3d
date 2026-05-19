@@ -283,7 +283,7 @@ def blocks_opening(
 def overlaps_icons(
     x: float, y: float, w: float, d: float, rot: float,
     icons: list,  # list[FixedIcon]
-    padding: float = 0.05,
+    padding: float = 0.0,
 ) -> bool:
     """Return True if this footprint overlaps any fixed icon footprint."""
     my_aabb = footprint_aabb(x, y, w + padding, d + padding, rot)

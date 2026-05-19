@@ -59,18 +59,32 @@ def _poly_to_vec2_list(polygon: np.ndarray) -> list[Vec2]:
     return [Vec2(x=float(p[0]), y=float(p[1])) for p in polygon]
 
 
+_MIN_POLYGON_AREA_PX2 = 200  # skip truly degenerate fragments
+
+
 def _as_simple_polygon(geom) -> ShapelyPolygon | None:
-    """Coerce any geometry to a single Polygon; returns None if empty."""
+    """Coerce any geometry to a single valid Polygon; None if degenerate."""
     if geom is None or geom.is_empty:
         return None
+
+    # Fix self-intersections before type-checking
+    if not geom.is_valid:
+        geom = geom.buffer(0)
+        if geom is None or geom.is_empty:
+            return None
+
     if isinstance(geom, ShapelyPolygon):
-        return geom
-    # MultiPolygon or GeometryCollection: pick the largest constituent
+        return geom if geom.area >= _MIN_POLYGON_AREA_PX2 else None
+
     if isinstance(geom, (MultiPolygon, GeometryCollection)):
-        polys = [g for g in geom.geoms if isinstance(g, ShapelyPolygon) and not g.is_empty]
+        polys = [
+            g for g in geom.geoms
+            if isinstance(g, ShapelyPolygon) and not g.is_empty and g.area >= _MIN_POLYGON_AREA_PX2
+        ]
         if not polys:
             return None
         return max(polys, key=lambda p: p.area)
+
     return None
 
 

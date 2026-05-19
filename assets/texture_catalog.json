@@ -1,0 +1,74 @@
+{
+  "wood_oak": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_oak",
+    "slug": "wood_floor_deck",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_oak/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_oak/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_oak/arm.jpg"
+    }
+  },
+  "wood_herringbone": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_herringbone",
+    "slug": "herringbone_parquet",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_herringbone/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_herringbone/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/wood_herringbone/arm.jpg"
+    }
+  },
+  "tile_white_marble": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_white_marble",
+    "slug": "marble_tiles",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_white_marble/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_white_marble/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_white_marble/arm.jpg"
+    }
+  },
+  "tile_hexagonal": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_hexagonal",
+    "slug": "hexagonal_concrete_paving",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_hexagonal/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_hexagonal/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/floors/tile_hexagonal/arm.jpg"
+    }
+  },
+  "paint_white": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_white",
+    "slug": "white_plaster_02",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_white/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_white/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_white/arm.jpg"
+    }
+  },
+  "paint_beige": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_beige",
+    "slug": "beige_wall_001",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_beige/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_beige/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/paint_beige/arm.jpg"
+    }
+  },
+  "ceiling_white": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_white",
+    "slug": "white_rough_plaster",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_white/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_white/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_white/arm.jpg"
+    }
+  },
+  "tile_subway": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/tile_subway",
+    "slug": "long_white_tiles",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/tile_subway/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/tile_subway/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/tile_subway/arm.jpg"
+    }
+  }
+}

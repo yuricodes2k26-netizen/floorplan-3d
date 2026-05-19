@@ -100,7 +100,7 @@ def classify_label(text: str) -> tuple[str | None, float]:
 def associate_labels_to_rooms(
     rooms: list[Room],
     label_boxes: list[OcrBox],
-    max_distance_px: float = 50.0,
+    max_distance_px: float = 300.0,
 ) -> dict[str, list[tuple[str, str, float]]]:
     """Map label OCR boxes to rooms.
 
@@ -167,13 +167,28 @@ def fuse_room_type(
     if not label_matches:
         return model_top, "model", model_conf, None, None
 
-    # Candidates: all model classes + any label types
+    label_text = " / ".join(t for t, _, _ in label_matches)
+    best_label_match = max(label_matches, key=lambda x: x[2])
+    _, best_label_type, best_label_conf = best_label_match
+
+    # When model is uninformative (undefined/background) → trust label directly
+    is_uninformative = model_top in ("undefined", "background", "outdoor")
+    if is_uninformative:
+        return best_label_type, "label", model_conf, label_text, best_label_conf
+
+    # When model is uncertain but has a real prediction → fuse (label wins)
+    is_uncertain = model_conf < 0.6
+    if is_uncertain:
+        source = "fused" if best_label_type != model_top else "model"
+        return best_label_type, source, model_conf, label_text, best_label_conf
+
+    # General scoring: fuse model probability with label evidence
     label_types = {t for (_, t, _) in label_matches}
     candidates = set(model_softmax.keys()) | label_types
 
     best_type, best_score = model_top, -1.0
     for ctype in candidates:
-        model_prob = model_softmax.get(ctype, 0.05)  # small prior for non-native types
+        model_prob = model_softmax.get(ctype, 0.05)
         label_prob = max(
             (conf for (_, t, conf) in label_matches if t == ctype),
             default=0.0,
@@ -183,23 +198,8 @@ def fuse_room_type(
             best_score = score
             best_type = ctype
 
-    # Special case: model is confident "undefined" and a label exists → trust label
-    if model_top == "undefined" and model_conf > 0.5 and label_matches:
-        best_label_match = max(label_matches, key=lambda x: x[2])
-        _, best_type, label_conf = best_label_match
-        best_conf = label_conf
-        label_text = " / ".join(t for t, _, _ in label_matches)
-        return best_type, "label", model_conf, label_text, label_conf
-
-    # Determine source
-    if best_type == model_top:
-        source = "model"
-    else:
-        source = "fused"
-
-    label_conf = max((c for (_, t, c) in label_matches if t == best_type), default=None)
-    label_text = " / ".join(t for t, _, _ in label_matches if True)
-
+    source = "model" if best_type == model_top else "fused"
+    label_conf = max((c for (_, t, c) in label_matches if t == best_type), default=best_label_conf)
     return best_type, source, model_conf, label_text, label_conf
 
 

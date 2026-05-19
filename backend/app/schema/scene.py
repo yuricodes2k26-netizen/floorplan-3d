@@ -71,6 +71,8 @@ class FurniturePlacement(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     room_id: str
     model_id: str
+    category: str = ""
+    layer: Literal["primary", "secondary", "accent"] = "primary"
     position: Vec3
     rotation_y: float
     scale: float = 1.0

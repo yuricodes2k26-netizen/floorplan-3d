@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useGLTF, PointerLockControls } from "@react-three/drei";
+import { useGLTF, PointerLockControls, Environment } from "@react-three/drei";
+import { EffectComposer, SSAO, Bloom, ToneMapping, Vignette, SMAA } from "@react-three/postprocessing";
+import { BlendFunction, ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import type { Seg } from "@/lib/collision";
 import { wouldCollide } from "@/lib/collision";
@@ -42,7 +44,7 @@ function FPSController({ segs, joystick, posOut }: FPSProps) {
   }, []);
 
   useFrame((_, delta) => {
-    const dist = SPEED * Math.min(delta, 0.1); // cap delta to avoid tunnelling
+    const dist = SPEED * Math.min(delta, 0.1);
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
     dir.y = 0; dir.normalize();
@@ -53,12 +55,10 @@ function FPSController({ segs, joystick, posOut }: FPSProps) {
     const k = keys.current;
     const joy = joystick.current ?? { dx: 0, dz: 0 };
 
-    // Keyboard
     if (k.has("KeyW") || k.has("ArrowUp"))    { nx += dir.x * dist;   nz += dir.z * dist; }
     if (k.has("KeyS") || k.has("ArrowDown"))  { nx -= dir.x * dist;   nz -= dir.z * dist; }
     if (k.has("KeyA") || k.has("ArrowLeft"))  { nx -= right.x * dist; nz -= right.z * dist; }
     if (k.has("KeyD") || k.has("ArrowRight")) { nx += right.x * dist; nz += right.z * dist; }
-    // Joystick
     if (joy.dx || joy.dz) {
       nx += (dir.x * joy.dz + right.x * joy.dx) * dist;
       nz += (dir.z * joy.dz + right.z * joy.dx) * dist;
@@ -79,7 +79,7 @@ function FPSController({ segs, joystick, posOut }: FPSProps) {
   return null;
 }
 
-// ── Minimap (reads from ref via its own RAF) ───────────────────────────────────
+// ── Minimap ───────────────────────────────────────────────────────────────────
 
 function Minimap({ segs, posRef }: { segs: Seg[]; posRef: React.RefObject<{ x: number; z: number }> }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -187,16 +187,68 @@ export default function Walkthrough({ glbUrl, segs }: Props) {
   return (
     <div style={{ position: "relative", width: "100%", height: "100%" }}>
       <Canvas
-        shadows
+        shadows={{ type: THREE.PCFSoftShadowMap }}
         dpr={[1, 2]}
-        gl={{ powerPreference: "high-performance" }}
+        gl={{
+          powerPreference: "high-performance",
+          antialias: false,          // SMAA handles this
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.2,
+        }}
         style={{ width: "100%", height: "100%" }}
       >
-        <hemisphereLight intensity={0.6} color="#ffffff" groundColor="#443333" />
-        <directionalLight castShadow position={[10, 20, 10]} intensity={0.8} shadow-mapSize={[2048, 2048] as [number, number]} />
+        {/* HDRI environment — biggest single realism upgrade */}
+        <Environment
+          files="/hdri/studio_small_08_1k.hdr"
+          background={false}
+          environmentIntensity={0.5}
+        />
+
+        {/* Simulated sunlight through windows */}
+        <directionalLight
+          position={[5, 8, 3]}
+          intensity={2.5}
+          castShadow
+          shadow-mapSize={[2048, 2048] as [number, number]}
+          shadow-bias={-0.0001}
+          shadow-camera-far={50}
+          shadow-camera-left={-10}
+          shadow-camera-right={10}
+          shadow-camera-top={10}
+          shadow-camera-bottom={-10}
+        />
+
+        {/* Warm fill — simulates light bouncing off floor */}
+        <hemisphereLight
+          color={0xb1e1ff}
+          groundColor={0xb97a20}
+          intensity={0.3}
+        />
+
         <Model url={glbUrl} />
         <FPSController segs={segs} joystick={joystick} posOut={posRef} />
         <PointerLockControls onLock={() => setLocked(true)} onUnlock={() => setLocked(false)} />
+
+        {/* Post-processing */}
+        <EffectComposer multisampling={0}>
+          <SSAO
+            radius={0.4}
+            intensity={30}
+            luminanceInfluence={0.6}
+            worldDistanceThreshold={10}
+            worldDistanceFalloff={5}
+            worldProximityThreshold={0.5}
+            worldProximityFalloff={0.3}
+          />
+          <Bloom
+            luminanceThreshold={0.9}
+            luminanceSmoothing={0.025}
+            intensity={0.15}
+          />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+          <Vignette offset={0.3} darkness={0.35} blendFunction={BlendFunction.NORMAL} />
+          <SMAA />
+        </EffectComposer>
       </Canvas>
 
       {!locked && (

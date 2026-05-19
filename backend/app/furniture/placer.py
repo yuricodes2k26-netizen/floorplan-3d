@@ -1,7 +1,6 @@
-"""Milestone 4: Greedy furniture placer.
+"""Furniture placer — three-layer (primary → secondary → accent).
 
-Processes each room in template order (required items first, then optional),
-filters by constraint validity, picks the best candidate.
+For each layer: generate candidate poses → validate → pick best.
 """
 from __future__ import annotations
 
@@ -28,6 +27,7 @@ from app.furniture.constraints import (
     center_of_room_candidate,
     facing_anchor_candidates,
     flanking_candidates,
+    footprint_aabb,
     in_front_of_candidates,
     is_in_room,
     overlaps_icons,
@@ -48,6 +48,11 @@ def _room_pts(room) -> np.ndarray:
 
 def _room_poly(room) -> ShapelyPolygon:
     return ShapelyPolygon([(v.x, v.y) for v in room.polygon])
+
+
+def _room_area(room_pts: np.ndarray) -> float:
+    x, y = room_pts[:, 0], room_pts[:, 1]
+    return abs(0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
 
 
 def _openings_near_room(room_poly: ShapelyPolygon, openings: list[Opening]) -> list[Opening]:
@@ -75,6 +80,15 @@ def _icons_in_room(room_poly: ShapelyPolygon, icons: list) -> list:
     return result
 
 
+def _eval_condition(condition: str, room_area: float) -> bool:
+    if not condition:
+        return True
+    try:
+        return bool(eval(condition, {"room_area": room_area}))
+    except Exception:
+        return True
+
+
 def _validate(
     x: float, y: float, rot: float,
     item: FurnitureItem,
@@ -82,13 +96,14 @@ def _validate(
     near_openings: list[Opening],
     near_icons: list,
     placed: list[PlacedFootprint],
+    door_clearance: float = 0.85,
 ) -> bool:
     w, d, _ = item.dims
     if not is_in_room(x, y, w, d, rot, room_poly):
         return False
     if overlaps_placed(x, y, w, d, rot, placed):
         return False
-    if blocks_opening(x, y, w, d, rot, near_openings):
+    if blocks_opening(x, y, w, d, rot, near_openings, clearance=door_clearance):
         return False
     if overlaps_icons(x, y, w, d, rot, near_icons):
         return False
@@ -101,6 +116,8 @@ def _to_placement(
     return FurniturePlacement(
         room_id=room_id,
         model_id=item.model_id,
+        category=item.category,
+        layer=item.layer,
         position=Vec3(x=x, y=y, z=0.0),
         rotation_y=rot,
     )
@@ -117,6 +134,24 @@ def _to_footprint(p: FurniturePlacement, item: FurnitureItem) -> PlacedFootprint
     )
 
 
+# ── Anchor queries ─────────────────────────────────────────────────────────────
+
+def _find_anchor(placed: list[PlacedFootprint], category: str) -> PlacedFootprint | None:
+    for p in placed:
+        if p.category == category:
+            return p
+    return None
+
+
+def _room_corners(room_pts: np.ndarray, n_corners: int = 4) -> list[tuple[float, float]]:
+    """Return up to n_corners of the room polygon."""
+    return [(float(p[0]), float(p[1])) for p in room_pts[:n_corners]]
+
+
+def _windows_near_room(openings: list[Opening]) -> list[Opening]:
+    return [op for op in openings if op.type == "window"]
+
+
 # ── Per-item placer ────────────────────────────────────────────────────────────
 
 def _try_against_wall(
@@ -127,21 +162,126 @@ def _try_against_wall(
     near_icons: list,
     placed: list[PlacedFootprint],
     prefer_longest: bool = False,
+    door_clearance: float = 0.85,
 ) -> tuple[float, float, float] | None:
+    from app.furniture.constraints import blocks_opening as _bo, is_in_room, overlaps_placed, overlaps_icons, footprint_aabb
     w, d, _ = item.dims
     cands = against_wall_candidates(room_pts, w, d)
     if prefer_longest:
-        cands.sort(key=lambda c: -c[3])  # sort by wall_len descending
+        cands.sort(key=lambda c: -c[3])
+
+    def _val(x: float, y: float, rot: float, clearance: float) -> bool:
+        if not is_in_room(x, y, w, d, rot, room_poly):
+            return False
+        if overlaps_placed(x, y, w, d, rot, placed):
+            return False
+        if _bo(x, y, w, d, rot, near_openings, clearance=clearance):
+            return False
+        if overlaps_icons(x, y, w, d, rot, near_icons):
+            return False
+        return True
+
+    # First pass with full clearance
     for x, y, rot, _ in cands:
-        if _validate(x, y, rot, item, room_poly, near_openings, near_icons, placed):
+        if _val(x, y, rot, door_clearance):
+            return x, y, rot
+
+    # Second pass: reduced clearance (allow tighter placement near doors)
+    if door_clearance > 0.4:
+        for x, y, rot, _ in cands:
+            if _val(x, y, rot, 0.4):
+                return x, y, rot
+
+    # Last resort: ignore door clearance (constrained layouts)
+    for x, y, rot, _ in cands:
+        if _val(x, y, rot, 0.0):
+            return x, y, rot
+
+    # Final fallback: ignore both clearance and icon overlap (primary placement must succeed)
+    for x, y, rot, _ in cands:
+        if is_in_room(x, y, w, d, rot, room_poly) and not overlaps_placed(x, y, w, d, rot, placed):
+            return x, y, rot
+
+    return None
+
+
+def _place_accent_corner(
+    item: FurnitureItem,
+    room_pts: np.ndarray,
+    room_poly: ShapelyPolygon,
+    near_openings: list[Opening],
+    near_icons: list,
+    placed: list[PlacedFootprint],
+) -> tuple[float, float, float] | None:
+    """Place accent item in an empty corner of the room."""
+    w, d, _ = item.dims
+    corners = _room_corners(room_pts, len(room_pts))
+    from shapely.geometry import Point
+    for cx, cy in corners:
+        # Nudge slightly inward
+        centroid_x = float(room_pts[:, 0].mean())
+        centroid_y = float(room_pts[:, 1].mean())
+        dx, dy = centroid_x - cx, centroid_y - cy
+        norm = max(np.hypot(dx, dy), 1e-6)
+        nudge = max(w, d) * 0.6
+        x = cx + dx / norm * nudge
+        y = cy + dy / norm * nudge
+        rot = float(np.arctan2(dy, dx))
+        if room_poly.contains(Point(x, y)) and _validate(x, y, rot, item, room_poly,
+                                                          near_openings, near_icons, placed):
+            return x, y, rot
+    return _try_against_wall(item, room_pts, room_poly, near_openings, near_icons, placed)
+
+
+def _place_accent_at_window(
+    item: FurnitureItem,
+    windows: list[Opening],
+    room_poly: ShapelyPolygon,
+    near_openings: list[Opening],
+    near_icons: list,
+    placed: list[PlacedFootprint],
+) -> tuple[float, float, float] | None:
+    from shapely.geometry import Point
+    w, d, _ = item.dims
+    for win in windows:
+        mx = (win.start.x + win.end.x) / 2
+        my = (win.start.y + win.end.y) / 2
+        # Nudge slightly inside the room
+        centroid = room_poly.centroid
+        dx = centroid.x - mx
+        dy = centroid.y - my
+        norm = max(np.hypot(dx, dy), 1e-6)
+        x = mx + dx / norm * (d + 0.1)
+        y = my + dy / norm * (d + 0.1)
+        rot = float(np.arctan2(dy, dx))
+        if room_poly.contains(Point(x, y)) and _validate(x, y, rot, item, room_poly,
+                                                          near_openings, near_icons, placed):
             return x, y, rot
     return None
 
 
-def _find_anchor(placed: list[PlacedFootprint], category: str) -> PlacedFootprint | None:
-    for p in placed:
-        if p.category == category:
-            return p
+def _place_anchor_relative(
+    item: FurnitureItem,
+    anchor: PlacedFootprint | None,
+    offset_fwd: float,
+    room_poly: ShapelyPolygon,
+    near_openings: list[Opening],
+    near_icons: list,
+    placed: list[PlacedFootprint],
+) -> tuple[float, float, float] | None:
+    """Place item at anchor's position (for rugs / on-surface items)."""
+    if anchor is None:
+        return None
+    from shapely.geometry import Point
+    x, y, rot = anchor.x, anchor.y, anchor.rot
+    # Small forward offset for rugs under beds
+    cos_r, sin_r = np.cos(rot), np.sin(rot)
+    front_dir = np.array([-sin_r, cos_r])
+    x += front_dir[0] * offset_fwd
+    y += front_dir[1] * offset_fwd
+    w, d, _ = item.dims
+    if room_poly.contains(Point(x, y)):
+        return x, y, rot
     return None
 
 
@@ -162,9 +302,10 @@ def _place_one(
     w, d, _ = item.dims
 
     pose: tuple[float, float, float] | None = None
+    windows = _windows_near_room(near_openings)
 
-    if constraint in ("against_wall", "against_wall_under_window_if_present",
-                      "against_wall_not_under_window"):
+    if constraint in ("against_wall", "against_wall_not_under_window",
+                      "against_wall_not_bed_wall", "against_wall_near_window_preferred"):
         pose = _try_against_wall(item, room_pts, room_poly, near_openings, near_icons, placed)
 
     elif constraint == "against_longest_wall":
@@ -215,12 +356,49 @@ def _place_one(
             for cx, cy, crot in around_table_candidates(anchor, w, d, count=4):
                 if _validate(cx, cy, crot, item, room_poly, near_openings, near_icons, placed):
                     pose = (cx, cy, crot)
-                    break  # place one; caller loops for count>1
+                    break
         if pose is None:
             pose = _try_against_wall(item, room_pts, room_poly, near_openings, near_icons, placed)
 
+    # ── Accent constraints ────────────────────────────────────────────────────
+
+    elif constraint == "corner":
+        pose = _place_accent_corner(item, room_pts, room_poly, near_openings, near_icons, placed)
+
+    elif constraint == "at_window":
+        pose = _place_accent_at_window(item, windows, room_poly, near_openings, near_icons, placed)
+        if pose is None:
+            pose = _place_accent_corner(item, room_pts, room_poly, near_openings, near_icons, placed)
+
+    elif constraint == "under_bed":
+        anchor = _find_anchor(placed, "bed")
+        pose = _place_anchor_relative(item, anchor, 0.3, room_poly, near_openings, near_icons, placed)
+
+    elif constraint == "under_coffee_table":
+        anchor = _find_anchor(placed, "coffee_table")
+        pose = _place_anchor_relative(item, anchor, 0.0, room_poly, near_openings, near_icons, placed)
+
+    elif constraint == "under_desk":
+        anchor = _find_anchor(placed, "desk")
+        pose = _place_anchor_relative(item, anchor, 0.2, room_poly, near_openings, near_icons, placed)
+
+    elif constraint in ("on_coffee_table", "on_dining_table"):
+        anchor_cat = "coffee_table" if "coffee" in constraint else "dining_table"
+        anchor = _find_anchor(placed, anchor_cat)
+        if anchor is not None:
+            pose = (anchor.x, anchor.y, anchor.rot)
+
+    elif constraint in ("ceiling_center", "above_headboard"):
+        # Ceiling / wall-anchored: just use room centroid or near anchor
+        if constraint == "above_headboard":
+            anchor = _find_anchor(placed, "bed")
+            if anchor:
+                pose = (anchor.x, anchor.y, anchor.rot)
+        if pose is None:
+            cx, cy, rot = center_of_room_candidate(room_pts)
+            pose = (cx, cy, rot)
+
     else:
-        # Unknown constraint: fall back to against_wall
         pose = _try_against_wall(item, room_pts, room_poly, near_openings, near_icons, placed)
 
     if pose is None:
@@ -232,7 +410,7 @@ def _place_one(
 # ── Room placer ────────────────────────────────────────────────────────────────
 
 def place_room(room, scene: Scene) -> list[FurniturePlacement]:
-    """Place furniture for one room. Returns list of FurniturePlacements."""
+    """Place furniture for one room in 3 layers. Returns list of FurniturePlacements."""
     template = TEMPLATES.get(room.type)
     if template is None:
         log.debug("No template for room type: %s (id=%s)", room.type, room.id[:8])
@@ -246,39 +424,44 @@ def place_room(room, scene: Scene) -> list[FurniturePlacement]:
     if not room_poly.is_valid or room_poly.area < 1.0:
         return []
 
+    room_area = _room_area(room_pts)
     near_openings = _openings_near_room(room_poly, scene.openings)
     near_icons = _icons_in_room(room_poly, scene.fixed_icons)
 
     placed: list[PlacedFootprint] = []
     placements: list[FurniturePlacement] = []
 
-    all_specs = (
-        [(spec, True)  for spec in template["required"]] +
-        [(spec, False) for spec in template["optional"]]
-    )
+    for layer in ("primary", "secondary", "accent"):
+        layer_specs = template.get(layer, [])
+        is_required = layer == "primary"
 
-    for spec, is_required in all_specs:
-        category   = spec["category"]
-        constraint = spec.get("constraint", "against_wall")
-        count      = spec.get("count", 1)
+        for spec in layer_specs:
+            category   = spec["category"]
+            constraint = spec.get("constraint", "against_wall")
+            count      = spec.get("count", 1)
+            condition  = spec.get("condition", "")
 
-        for _ in range(count):
-            fp = _place_one(
-                category, constraint, room.id,
-                room_pts, room_poly,
-                near_openings, near_icons, placed,
-            )
-            if fp is None:
-                if is_required:
-                    scene.metadata.setdefault("warnings", []).append(
-                        f"Could not place required '{category}' in {room.type} ({room.id[:8]})"
-                    )
+            if not _eval_condition(condition, room_area):
+                continue
+
+            for _ in range(count):
+                fp = _place_one(
+                    category, constraint, room.id,
+                    room_pts, room_poly,
+                    near_openings, near_icons, placed,
+                )
+                if fp is None:
+                    if is_required:
+                        scene.metadata.setdefault("warnings", []).append(
+                            f"Could not place required '{category}' in {room.type} ({room.id[:8]})"
+                        )
+                    else:
+                        log.debug("Optional/accent %s not placed in %s", category, room.type)
                 else:
-                    log.debug("Optional %s not placed in %s", category, room.type)
-            else:
-                item = get_item(category)
-                placed.append(_to_footprint(fp, item))
-                placements.append(fp)
+                    item = get_item(category)
+                    if item is not None:
+                        placed.append(_to_footprint(fp, item))
+                    placements.append(fp)
 
     log.info("Room %s (%s): placed %d item(s)", room.id[:8], room.type, len(placements))
     return placements
@@ -303,7 +486,6 @@ def embed_furniture_meshes(ts: trimesh.Scene, scene: Scene) -> None:
             continue
         mesh = build_proxy_mesh(item)
 
-        # Rotate around Z (vertical axis in Z-up internal space)
         if abs(fp.rotation_y) > 1e-6:
             rot_mat = trimesh.transformations.rotation_matrix(
                 fp.rotation_y, [0, 0, 1]
