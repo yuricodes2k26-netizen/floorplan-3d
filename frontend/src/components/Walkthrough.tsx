@@ -16,6 +16,17 @@ const SPEED = 1.5; // m/s
 
 function Model({ url }: { url: string }) {
   const { scene } = useGLTF(url);
+  useEffect(() => {
+    scene.traverse((obj: THREE.Object3D) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach(mat => {
+          if (mat) mat.side = THREE.DoubleSide;
+        });
+      }
+    });
+  }, [scene]);
   return <primitive object={scene} />;
 }
 

@@ -7,3 +7,5 @@ data/
 debug/
 .next/
 dist/
+assets/furniture/
+frontend/tsconfig.tsbuildinfo

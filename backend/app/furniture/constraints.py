@@ -123,6 +123,68 @@ def center_of_room_candidate(
     return cx, cy, 0.0
 
 
+def beside_sofa_candidates(
+    sofa: PlacedFootprint,
+    room_pts: np.ndarray,
+    item_w: float,
+    item_d: float,
+    wall_gap: float = 0.03,
+    stride: float = 0.25,
+) -> list[tuple[float, float, float]]:
+    """Place armchair on a side wall (perpendicular to sofa), angled toward the
+    seating focal point (the space in front of the sofa). This creates a natural
+    L-shaped conversation group rather than a random wall placement."""
+    pts = _ensure_ccw(room_pts)
+    n = len(pts)
+
+    cos_r, sin_r = np.cos(sofa.rot), np.sin(sofa.rot)
+    front = np.array([-sin_r, cos_r])          # sofa facing direction
+    focal = np.array([sofa.x, sofa.y]) + front * (sofa.d / 2 + 0.7)
+
+    candidates = []
+    for i in range(n):
+        A = pts[i]
+        B = pts[(i + 1) % n]
+        edge = B - A
+        edge_len = float(np.linalg.norm(edge))
+        if edge_len < item_w + 0.15:
+            continue
+        dir_v = edge / edge_len
+        normal = np.array([-dir_v[1], dir_v[0]])
+
+        # Side wall: normal roughly perpendicular to sofa front (cross < 0.5)
+        if abs(np.dot(normal, front)) > 0.55:
+            continue
+
+        # Skip the sofa's own back wall (normal opposes front direction of sofa)
+        wall_mid = (A + B) / 2
+        to_wall = wall_mid - np.array([sofa.x, sofa.y])
+        if np.dot(to_wall, front) < -sofa.d:
+            continue
+
+        t_start = item_w / 2 + 0.08
+        t_end   = edge_len - item_w / 2 - 0.08
+        if t_end < t_start:
+            continue
+
+        t = t_start
+        while t <= t_end + 1e-6:
+            wall_pt = A + t * dir_v
+            cx_  = wall_pt[0] + normal[0] * (item_d / 2 + wall_gap)
+            cy_  = wall_pt[1] + normal[1] * (item_d / 2 + wall_gap)
+
+            # Rotate to face the seating focal point
+            dx = focal[0] - cx_
+            dy = focal[1] - cy_
+            dist = np.hypot(dx, dy)
+            if dist > 0.1:
+                rot_z = float(np.arctan2(-dx / dist, dy / dist))
+                candidates.append((float(cx_), float(cy_), rot_z))
+            t += stride
+
+    return candidates
+
+
 # ── Relational candidates ──────────────────────────────────────────────────────
 
 def in_front_of_candidates(
@@ -154,17 +216,12 @@ def facing_anchor_candidates(
     pts = _ensure_ccw(room_pts)
     n = len(pts)
 
-    # Direction from room centroid to anchor (anchor is closer to one wall)
-    cx = float(pts[:, 0].mean())
-    cy = float(pts[:, 1].mean())
-    anchor_dir = np.array([anchor.x - cx, anchor.y - cy])
-    if np.linalg.norm(anchor_dir) < 1e-6:
-        return []
-    anchor_dir /= np.linalg.norm(anchor_dir)
-    # Opposite direction
-    opp_dir = -anchor_dir
+    # Use anchor's actual facing direction to find the wall it faces toward.
+    # The TV wall is in FRONT of the sofa; its inward normal points back toward the sofa,
+    # which is opposite to the sofa's facing direction.
+    cos_r, sin_r = np.cos(anchor.rot), np.sin(anchor.rot)
+    sofa_front = np.array([-sin_r, cos_r])   # direction sofa faces into the room
 
-    # Find wall edges that face the opposite direction (dot product > 0.5)
     candidates: list[tuple[float, float, float, float]] = []
     for i in range(n):
         A = pts[i]
@@ -176,7 +233,8 @@ def facing_anchor_candidates(
         dir_v = edge / edge_len
         normal = np.array([-dir_v[1], dir_v[0]])
 
-        if np.dot(normal, opp_dir) < 0.4:
+        # Wall normal points TOWARD the sofa (opposite its facing direction)
+        if np.dot(normal, -sofa_front) < 0.4:
             continue  # wrong wall
 
         # Face toward anchor: same rotation formula as against_wall

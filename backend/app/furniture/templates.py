@@ -29,22 +29,24 @@ TEMPLATES: dict[str, RoomTemplate] = {
             {"category": "dresser",    "constraint": "against_wall",  "condition": "room_area>12"},
         ],
         "accent": [
-            {"category": "area_rug_rect",   "constraint": "under_bed"},
+            {"category": "area_rug_rect",    "constraint": "under_bed"},
             {"category": "plant_potted_small","constraint": "corner"},
-            {"category": "floor_lamp",      "constraint": "corner"},
-            {"category": "wall_art_frame",  "constraint": "above_headboard"},
-            {"category": "curtain",         "constraint": "at_window"},
+            {"category": "floor_lamp",       "constraint": "corner"},
+            {"category": "mirror",           "constraint": "against_wall", "condition": "room_area>8"},
+            {"category": "curtain",          "constraint": "at_window"},
         ],
     },
 
     "living_room": {
         "primary": [
-            {"category": "sofa", "constraint": "against_wall"},
+            {"category": "sofa", "constraint": "against_longest_wall"},
         ],
         "secondary": [
             {"category": "coffee_table", "constraint": "in_front_of_sofa"},
             {"category": "tv_stand",     "constraint": "facing_sofa"},
-            {"category": "armchair",     "constraint": "against_wall", "condition": "room_area>12"},
+            {"category": "armchair",     "constraint": "beside_sofa", "condition": "room_area>10"},
+            {"category": "ottoman",      "constraint": "in_front_of_sofa", "condition": "room_area>12"},
+            {"category": "bookshelf",    "constraint": "against_wall", "condition": "room_area>14"},
         ],
         "accent": [
             {"category": "area_rug_rect",    "constraint": "under_coffee_table"},
@@ -68,6 +70,7 @@ TEMPLATES: dict[str, RoomTemplate] = {
             {"category": "vase",               "constraint": "on_dining_table"},
             {"category": "plant_potted_small", "constraint": "corner"},
             {"category": "curtain",            "constraint": "at_window"},
+            {"category": "wine_rack",          "constraint": "against_wall", "condition": "room_area>10"},
         ],
     },
 
@@ -100,6 +103,7 @@ TEMPLATES: dict[str, RoomTemplate] = {
             {"category": "plant_potted_small", "constraint": "corner"},
             {"category": "floor_lamp",         "constraint": "corner"},
             {"category": "curtain",            "constraint": "at_window"},
+            {"category": "desk_lamp",          "constraint": "on_coffee_table"},
         ],
     },
 
@@ -116,6 +120,7 @@ TEMPLATES: dict[str, RoomTemplate] = {
         "secondary": [],
         "accent": [
             {"category": "plant_potted_tall", "constraint": "corner"},
+            {"category": "coat_rack",         "constraint": "corner"},
         ],
     },
 
@@ -125,6 +130,7 @@ TEMPLATES: dict[str, RoomTemplate] = {
         ],
         "secondary": [
             {"category": "changing_table", "constraint": "against_wall"},
+            {"category": "rocking_chair",  "constraint": "against_wall", "condition": "room_area>8"},
         ],
         "accent": [
             {"category": "plant_potted_small", "constraint": "corner"},

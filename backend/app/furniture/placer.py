@@ -15,6 +15,7 @@ from app.schema.scene import FurniturePlacement, Opening, Scene, Vec3
 from app.furniture.library import (
     FurnitureItem,
     build_proxy_mesh,
+    build_real_mesh,
     get_item,
     get_item_by_model_id,
 )
@@ -23,6 +24,7 @@ from app.furniture.constraints import (
     PlacedFootprint,
     against_wall_candidates,
     around_table_candidates,
+    beside_sofa_candidates,
     blocks_opening,
     center_of_room_candidate,
     facing_anchor_candidates,
@@ -340,6 +342,16 @@ def _place_one(
         if pose is None:
             pose = _try_against_wall(item, room_pts, room_poly, near_openings, near_icons, placed)
 
+    elif constraint == "beside_sofa":
+        anchor = _find_anchor(placed, "sofa")
+        if anchor is not None:
+            for cx, cy, crot in beside_sofa_candidates(anchor, room_pts, w, d):
+                if _validate(cx, cy, crot, item, room_poly, near_openings, near_icons, placed):
+                    pose = (cx, cy, crot)
+                    break
+        if pose is None:
+            pose = _try_against_wall(item, room_pts, room_poly, near_openings, near_icons, placed)
+
     elif constraint == "facing_sofa":
         anchor = _find_anchor(placed, "sofa")
         if anchor is not None:
@@ -479,18 +491,21 @@ def place_all(scene: Scene) -> None:
 # ── GLB embedding ──────────────────────────────────────────────────────────────
 
 def embed_furniture_meshes(ts: trimesh.Scene, scene: Scene) -> None:
-    """Add proxy box meshes for each FurniturePlacement into the trimesh.Scene."""
+    """Embed real GLB meshes (scaled to item.dims) or proxy boxes as fallback."""
     for fp in scene.furniture:
         item = get_item_by_model_id(fp.model_id)
         if item is None:
             continue
-        mesh = build_proxy_mesh(item)
 
-        if abs(fp.rotation_y) > 1e-6:
-            rot_mat = trimesh.transformations.rotation_matrix(
-                fp.rotation_y, [0, 0, 1]
+        real = build_real_mesh(item)
+
+        if real is not None:
+            rot_mat = trimesh.transformations.rotation_matrix(fp.rotation_y, [0, 0, 1])
+            translate = trimesh.transformations.translation_matrix(
+                [fp.position.x, fp.position.y, fp.position.z]
             )
-            mesh.apply_transform(rot_mat)
-
-        mesh.apply_translation([fp.position.x, fp.position.y, fp.position.z])
-        ts.add_geometry(mesh, geom_name=f"furniture_{fp.id}")
+            transform = translate @ rot_mat
+            for i, mesh in enumerate(real):
+                mesh.apply_transform(transform)
+                ts.add_geometry(mesh, geom_name=f"furniture_{fp.id}_{i}")
+        # No GLB → skip; don't render proxy boxes
