@@ -21,8 +21,8 @@ export function buildCollisionSegments(walls: Array<{ polygon: Array<{ x: number
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i];
       const b = pts[(i + 1) % pts.length];
-      // internal y → three.js z
-      segs.push({ x1: a.x, z1: a.y, x2: b.x, z2: b.y });
+      // GLB exporter applies R_x(-π/2): internal y → Three.js -z
+      segs.push({ x1: a.x, z1: -a.y, x2: b.x, z2: -b.y });
     }
   }
   return segs;

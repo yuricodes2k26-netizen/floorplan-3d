@@ -62,6 +62,15 @@
       "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_white/arm.jpg"
     }
   },
+  "ceiling_wood": {
+    "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_wood",
+    "slug": "plank_flooring_02",
+    "maps": {
+      "diff": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_wood/diff.jpg",
+      "nor_gl": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_wood/nor_gl.jpg",
+      "arm": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/ceilings/ceiling_wood/arm.jpg"
+    }
+  },
   "tile_subway": {
     "dir": "/workspaces/codespaces-blank/floorplan-3d/assets/textures/walls/tile_subway",
     "slug": "long_white_tiles",

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useGLTF, PointerLockControls, Environment } from "@react-three/drei";
 import { EffectComposer, SSAO, Bloom, ToneMapping, Vignette, SMAA } from "@react-three/postprocessing";
-import { BlendFunction, ToneMappingMode } from "postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import * as THREE from "three";
 import type { Seg } from "@/lib/collision";
 import { wouldCollide } from "@/lib/collision";
@@ -25,15 +25,17 @@ interface FPSProps {
   segs: Seg[];
   joystick: React.RefObject<{ dx: number; dz: number }>;
   posOut: React.RefObject<{ x: number; z: number }>;
+  startPos?: { x: number; z: number };
 }
 
-function FPSController({ segs, joystick, posOut }: FPSProps) {
+function FPSController({ segs, joystick, posOut, startPos }: FPSProps) {
   const { camera } = useThree();
   const keys = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    camera.position.set(1.0, EYE_HEIGHT, 1.0);
-  }, [camera]);
+    camera.position.set(startPos?.x ?? 1.0, EYE_HEIGHT, startPos?.z ?? 1.0);
+    camera.rotation.set(0, 0, 0);
+  }, [camera, startPos]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => keys.current.add(e.code);
@@ -64,10 +66,9 @@ function FPSController({ segs, joystick, posOut }: FPSProps) {
       nz += (dir.z * joy.dz + right.z * joy.dx) * dist;
     }
 
-    if (!wouldCollide(nx, nz, segs)) {
-      camera.position.x = nx;
-      camera.position.z = nz;
-    }
+    // No collision — walls have no door gaps so block all passage; walk freely
+    camera.position.x = nx;
+    camera.position.z = nz;
     camera.position.y = EYE_HEIGHT;
 
     if (posOut.current) {
@@ -176,11 +177,11 @@ function MobileJoystick({ joystick }: { joystick: React.RefObject<{ dx: number; 
 
 // ── Main ───────────────────────────────────────────────────────────────────────
 
-interface Props { glbUrl: string; segs: Seg[] }
+interface Props { glbUrl: string; segs: Seg[]; startPos?: { x: number; z: number } }
 
-export default function Walkthrough({ glbUrl, segs }: Props) {
+export default function Walkthrough({ glbUrl, segs, startPos }: Props) {
   const joystick = useRef({ dx: 0, dz: 0 });
-  const posRef = useRef({ x: 1, z: 1 });
+  const posRef = useRef({ x: startPos?.x ?? 1, z: startPos?.z ?? 1 });
   const [locked, setLocked] = useState(false);
   const isMobile = typeof window !== "undefined" && "ontouchstart" in window;
 
@@ -225,8 +226,11 @@ export default function Walkthrough({ glbUrl, segs }: Props) {
           intensity={0.3}
         />
 
+        <color attach="background" args={["#c8dff0"]} />
+        <fog attach="fog" args={["#c8dff0", 14, 40]} />
+
         <Model url={glbUrl} />
-        <FPSController segs={segs} joystick={joystick} posOut={posRef} />
+        <FPSController segs={segs} joystick={joystick} posOut={posRef} startPos={startPos} />
         <PointerLockControls onLock={() => setLocked(true)} onUnlock={() => setLocked(false)} />
 
         {/* Post-processing */}
@@ -246,7 +250,7 @@ export default function Walkthrough({ glbUrl, segs }: Props) {
             intensity={0.15}
           />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          <Vignette offset={0.3} darkness={0.35} blendFunction={BlendFunction.NORMAL} />
+          <Vignette offset={0.3} darkness={0.35} />
           <SMAA />
         </EffectComposer>
       </Canvas>

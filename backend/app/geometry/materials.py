@@ -13,21 +13,21 @@ log = logging.getLogger(__name__)
 # ── Room-type → material keys ──────────────────────────────────────────────────
 
 ROOM_MATERIALS: dict[str, dict[str, str]] = {
-    "bedroom":     {"floor": "wood_oak",        "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "living_room": {"floor": "wood_herringbone", "wall": "paint_beige",     "ceiling": "ceiling_white"},
-    "kitchen":     {"floor": "tile_hexagonal",   "wall": "tile_subway",     "ceiling": "ceiling_white"},
-    "bath":        {"floor": "tile_white_marble","wall": "tile_subway",     "ceiling": "ceiling_white"},
-    "dining":      {"floor": "wood_herringbone", "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "office":      {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "study":       {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "hallway":     {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "entry":       {"floor": "tile_hexagonal",   "wall": "paint_beige",     "ceiling": "ceiling_white"},
-    "storage":     {"floor": "tile_hexagonal",   "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "balcony":     {"floor": "tile_hexagonal",   "wall": "paint_beige",     "ceiling": "ceiling_white"},
-    "outdoor":     {"floor": "tile_hexagonal",   "wall": "paint_beige",     "ceiling": "ceiling_white"},
-    "garage":      {"floor": "tile_hexagonal",   "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "nursery":     {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_white"},
-    "_default":    {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_white"},
+    "bedroom":     {"floor": "wood_oak",        "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "living_room": {"floor": "wood_herringbone", "wall": "paint_beige",     "ceiling": "ceiling_wood"},
+    "kitchen":     {"floor": "tile_hexagonal",   "wall": "tile_subway",     "ceiling": "ceiling_wood"},
+    "bath":        {"floor": "tile_white_marble","wall": "tile_subway",     "ceiling": "ceiling_wood"},
+    "dining":      {"floor": "wood_herringbone", "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "office":      {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "study":       {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "hallway":     {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "entry":       {"floor": "tile_hexagonal",   "wall": "paint_beige",     "ceiling": "ceiling_wood"},
+    "storage":     {"floor": "tile_hexagonal",   "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "balcony":     {"floor": "tile_hexagonal",   "wall": "paint_beige",     "ceiling": "ceiling_wood"},
+    "outdoor":     {"floor": "tile_hexagonal",   "wall": "paint_beige",     "ceiling": "ceiling_wood"},
+    "garage":      {"floor": "tile_hexagonal",   "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "nursery":     {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_wood"},
+    "_default":    {"floor": "wood_oak",         "wall": "paint_white",     "ceiling": "ceiling_wood"},
 }
 
 # UV tiling: how many texture repeats per metre
@@ -40,6 +40,7 @@ UV_TILING: dict[str, float] = {
     "paint_beige":      0.25,
     "tile_subway":      2.0,
     "ceiling_white":    0.25,
+    "ceiling_wood":     0.4,   # wood planks on ceiling, ~1 repeat per 2.5m
 }
 
 # ── Asset catalog path resolution ─────────────────────────────────────────────

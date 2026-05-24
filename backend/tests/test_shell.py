@@ -113,7 +113,8 @@ def test_build_shell_has_wall_and_floor():
     keys = list(ts.geometry.keys())
     assert any(k.startswith("wall_") for k in keys)
     assert any(k.startswith("floor_") for k in keys)
-    assert any(k.startswith("ceiling_") for k in keys)
+    # Ceilings are now provided by the unified roof slab
+    assert "roof_slab" in keys
 
 
 def test_build_shell_skips_background():
