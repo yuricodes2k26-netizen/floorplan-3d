@@ -30,6 +30,12 @@ dependencies = [
     "pytest",
     "lmdb",
     "svgpathtools",
+    "PyYAML",
+    "einops",
+    "transformers",
+    "wandb",
+    "ftfy",
+    "regex",
 ]
 
 [tool.setuptools.packages.find]

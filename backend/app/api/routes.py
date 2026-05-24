@@ -124,7 +124,8 @@ async def rescale(job_id: str, body: dict):
     from app.geometry.shell import build_shell
     from app.geometry.boolean_ops import cut_openings
     from app.geometry.gltf_export import export_glb
-    from app.furniture.placer import place_all, embed_furniture_meshes
+    from app.furniture.placer import embed_furniture_meshes
+    from app.furniture.hybrid_placer import place_all_hybrid as place_all
 
     storage = get_storage()
     scene = Scene.model_validate_json(storage.load_scene_json(job_id))
@@ -179,7 +180,8 @@ async def override_room_type(job_id: str, room_id: str, body: dict):
     from app.geometry.shell import build_shell
     from app.geometry.boolean_ops import cut_openings
     from app.geometry.gltf_export import export_glb
-    from app.furniture.placer import place_all, embed_furniture_meshes
+    from app.furniture.placer import embed_furniture_meshes
+    from app.furniture.hybrid_placer import place_all_hybrid as place_all
 
     storage = get_storage()
     scene = Scene.model_validate_json(storage.load_scene_json(job_id))

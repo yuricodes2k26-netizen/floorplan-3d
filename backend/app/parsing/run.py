@@ -30,7 +30,8 @@ from app.parsing.scale import resolve_scale, _per_wall_candidates, _per_room_can
 from app.geometry.shell import build_shell
 from app.geometry.boolean_ops import cut_openings
 from app.geometry.gltf_export import export_glb
-from app.furniture.placer import place_all, embed_furniture_meshes
+from app.furniture.placer import embed_furniture_meshes
+from app.furniture.hybrid_placer import place_all_hybrid as place_all
 
 
 def _load_image(path: str) -> np.ndarray:

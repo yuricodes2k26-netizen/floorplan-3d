@@ -1,3 +1,6 @@
 [submodule "third_party/cubicasa5k"]
 	path = third_party/cubicasa5k
 	url = https://github.com/EmanuelKuhn/CubiCasa5k
+[submodule "third_party/diffuscene"]
+	path = third_party/diffuscene
+	url = https://github.com/tangjiapeng/DiffuScene

@@ -90,7 +90,8 @@ def run_pipeline(self, job_id: str, mpp_override: float | None = None) -> str:
     from app.geometry.shell import build_shell
     from app.geometry.boolean_ops import cut_openings
     from app.geometry.gltf_export import export_glb
-    from app.furniture.placer import place_all, embed_furniture_meshes
+    from app.furniture.placer import embed_furniture_meshes
+    from app.furniture.hybrid_placer import place_all_hybrid as place_all
 
     import numpy as np
     from PIL import Image
