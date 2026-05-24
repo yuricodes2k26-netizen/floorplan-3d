@@ -3,16 +3,19 @@
 Loads pretrained DDPM weights to generate furniture layouts for bedroom,
 living-room, and dining-room scenes. Falls back gracefully to empty list
 on any failure so rules-based placement can handle the room instead.
+
+Memory note: Each model is ~300MB on disk, ~600MB in RAM when loaded as
+float32 tensors. To avoid OOM in memory-constrained environments the model
+is loaded fresh per call and explicitly freed after inference (no caching).
 """
 from __future__ import annotations
 
+import gc
 import json
 import logging
 import sys
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import torch
@@ -26,6 +29,10 @@ _WEIGHTS_DIR = _HERE.parent.parent / "weights" / "diffuscene"
 _STATS_DIR = _WEIGHTS_DIR / "3d_front_processed"
 _MODELS_DIR = _WEIGHTS_DIR / "pretrained_models"
 _CONFIGS_DIR = _DIFFUSCENE_DIR / "config" / "uncond"
+
+# Minimum free memory (bytes) required before attempting DiffuScene inference.
+# Each model needs ~600MB to load; 800MB gives headroom for inference buffers.
+_MIN_FREE_BYTES = 800 * 1024 * 1024
 
 # (config_yaml, stats_subdir, weight_file, n_classes)
 _ROOM_CONFIGS: dict[str, tuple[Path, Path, Path, int]] = {
@@ -67,24 +74,46 @@ def _descale(x: np.ndarray, mn: np.ndarray, mx: np.ndarray) -> np.ndarray:
     return (x + 1) / 2 * (mx - mn) + mn
 
 
-@lru_cache(maxsize=3)
-def _load_network(room_type: str) -> tuple[Optional[object], Optional[dict], Optional[dict]]:
-    """Load and cache the DiffuScene network for a room type.
+def _free_memory_bytes() -> int:
+    """Return available system memory in bytes (Linux /proc/meminfo)."""
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+    except Exception:
+        pass
+    return _MIN_FREE_BYTES  # assume enough if we can't check
 
-    Returns (network, stats_dict, config_dict) or (None, None, None) on failure.
+
+def generate_items(room_type: str, seed: int = 0) -> list[GeneratedItem]:
+    """Run DiffuScene inference for a room type.
+
+    Loads the model, runs inference, then immediately frees the model to
+    reclaim memory. Returns [] on any failure or when memory is too low.
     """
     if room_type not in _ROOM_CONFIGS:
-        return None, None, None
+        return []
+
+    # Memory gate: skip inference if free RAM is below the safety threshold
+    free = _free_memory_bytes()
+    if free < _MIN_FREE_BYTES:
+        log.warning(
+            "DiffuScene skipped for %s: only %dMB free (need %dMB)",
+            room_type, free // (1024 * 1024), _MIN_FREE_BYTES // (1024 * 1024),
+        )
+        return []
 
     config_path, stats_dir, weight_file, n_classes = _ROOM_CONFIGS[room_type]
 
     if not weight_file.exists():
         log.warning("DiffuScene weights missing for %s: %s", room_type, weight_file)
-        return None, None, None
+        return []
     if not (stats_dir / "dataset_stats.txt").exists():
         log.warning("DiffuScene stats missing for %s", room_type)
-        return None, None, None
+        return []
 
+    network = None
     try:
         ds_path = str(_DIFFUSCENE_DIR)
         if ds_path not in sys.path:
@@ -100,6 +129,7 @@ def _load_network(room_type: str) -> tuple[Optional[object], Optional[dict], Opt
             stats_dir / "dataset_stats.txt"
         )
 
+        log.info("DiffuScene: loading network for %s (%dMB free)", room_type, free // (1024 * 1024))
         network, _, _ = build_network(
             input_dims=None,
             n_classes=n_classes,
@@ -112,27 +142,7 @@ def _load_network(room_type: str) -> tuple[Optional[object], Optional[dict], Opt
         with open(stats_dir / "dataset_stats.txt") as f:
             stats = json.load(f)
 
-        log.info("DiffuScene network loaded for %s", room_type)
-        return network, stats, config
-
-    except Exception:
-        log.exception("Failed to load DiffuScene network for %s", room_type)
-        return None, None, None
-
-
-def generate_items(room_type: str, seed: int = 0) -> list[GeneratedItem]:
-    """Run DiffuScene inference for a room type.
-
-    Returns a list of GeneratedItem with positions relative to room center,
-    or an empty list on any failure.
-    """
-    network, stats, config = _load_network(room_type)
-    if network is None:
-        return []
-
-    try:
         room_mask = torch.zeros(1, 1, 64, 64)
-
         with torch.no_grad():
             raw = network.generate_layout(
                 room_mask=room_mask,
@@ -143,11 +153,19 @@ def generate_items(room_type: str, seed: int = 0) -> list[GeneratedItem]:
                 batch_seeds=torch.arange(seed, seed + 1),
             )
 
-        return _post_process(raw, stats)
+        items = _post_process(raw, stats)
+        log.info("DiffuScene: generated %d items for %s", len(items), room_type)
+        return items
 
     except Exception:
         log.exception("DiffuScene inference failed for %s", room_type)
         return []
+
+    finally:
+        # Always free the model to reclaim ~600MB of RAM
+        if network is not None:
+            del network
+        gc.collect()
 
 
 def _post_process(raw: dict, stats: dict) -> list[GeneratedItem]:
