@@ -146,47 +146,62 @@ def _diffuscene_place_room(room, scene: Scene, seed: int = 0) -> list[FurnitureP
 
     class_map = _CLASS_MAPS[room_type]
 
-    ds_items = generate_items(room_type, seed=seed)
-    if not ds_items:
-        log.info("DiffuScene returned no items for %s, using rules", room_type)
-        return rules_place_room(room, scene)
-
     placed: list[PlacedFootprint] = []
     placements: list[FurniturePlacement] = []
-    # Track how many of each category we've already placed
     placed_counts: dict[str, int] = {}
 
     # ── DiffuScene primary+secondary items ────────────────────────────────────
-    for ds_item in ds_items:
-        our_cat = class_map.get(ds_item.category)
-        if our_cat is None:
-            continue
+    # Try up to 3 seeds; stop once at least one item lands in the room.
+    _MAX_SEEDS = 3
+    ds_placed_count = 0
+    for attempt in range(_MAX_SEEDS):
+        current_seed = seed + attempt
+        ds_items = generate_items(room_type, seed=current_seed)
+        if not ds_items:
+            log.info("DiffuScene returned no items for %s (seed=%d), using rules", room_type, current_seed)
+            break
 
-        item = get_item(our_cat)
-        if item is None:
-            continue
+        trial_placed: list[PlacedFootprint] = []
+        trial_placements: list[FurniturePlacement] = []
+        trial_counts: dict[str, int] = {}
 
-        # Map DiffuScene room-centered coordinates to our room space,
-        # scaled to fit this room's actual dimensions
-        ox = cx + ds_item.x * scale
-        oy = cy + ds_item.y * scale
-        rot = ds_item.angle_rad
-        w, d, _ = item.dims
+        for ds_item in ds_items:
+            our_cat = class_map.get(ds_item.category)
+            if our_cat is None:
+                continue
 
-        if not _validate_pose(ox, oy, rot, w, d, room_poly, near_openings, near_icons, placed):
-            log.debug(
-                "DiffuScene %s at (%.2f, %.2f) invalid in %s, skipping",
-                our_cat, ox, oy, room_type,
-            )
-            continue
+            item = get_item(our_cat)
+            if item is None:
+                continue
 
-        fp = _to_placement(ox, oy, rot, item, room.id)
-        placed.append(_to_footprint(fp, item))
-        placements.append(fp)
-        placed_counts[our_cat] = placed_counts.get(our_cat, 0) + 1
-        log.debug("DiffuScene placed %s at (%.2f, %.2f)", our_cat, ox, oy)
+            ox = cx + ds_item.x * scale
+            oy = cy + ds_item.y * scale
+            rot = ds_item.angle_rad
+            w, d, _ = item.dims
 
-    ds_placed_count = len(placements)
+            if not _validate_pose(ox, oy, rot, w, d, room_poly, near_openings, near_icons, trial_placed):
+                log.debug(
+                    "DiffuScene %s at (%.2f, %.2f) invalid in %s (seed=%d), skipping",
+                    our_cat, ox, oy, room_type, current_seed,
+                )
+                continue
+
+            fp = _to_placement(ox, oy, rot, item, room.id)
+            trial_placed.append(_to_footprint(fp, item))
+            trial_placements.append(fp)
+            trial_counts[our_cat] = trial_counts.get(our_cat, 0) + 1
+            log.debug("DiffuScene placed %s at (%.2f, %.2f) (seed=%d)", our_cat, ox, oy, current_seed)
+
+        if trial_placements:
+            placed = trial_placed
+            placements = trial_placements
+            placed_counts = trial_counts
+            ds_placed_count = len(placements)
+            if attempt > 0:
+                log.info("DiffuScene found valid layout on seed=%d for %s", current_seed, room_type)
+            break
+        else:
+            log.info("DiffuScene seed=%d produced no valid items for %s, trying next seed", current_seed, room_type)
 
     # ── Rules-based fill for items missing from DiffuScene output ─────────────
     template = TEMPLATES.get(room_type, {})

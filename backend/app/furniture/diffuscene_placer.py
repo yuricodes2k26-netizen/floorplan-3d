@@ -142,6 +142,7 @@ def generate_items(room_type: str, seed: int = 0) -> list[GeneratedItem]:
         with open(stats_dir / "dataset_stats.txt") as f:
             stats = json.load(f)
 
+        torch.manual_seed(seed)
         room_mask = torch.zeros(1, 1, 64, 64)
         with torch.no_grad():
             raw = network.generate_layout(
