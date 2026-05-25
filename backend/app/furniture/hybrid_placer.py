@@ -131,9 +131,18 @@ def _diffuscene_place_room(room, scene: Scene, seed: int = 0) -> list[FurnitureP
     near_openings = _openings_near_room(room_poly, scene.openings)
     near_icons = _icons_in_room(room_poly, scene.fixed_icons)
 
-    # Room centroid: DiffuScene coordinates are relative to room center
-    cx = float(room_pts[:, 0].mean())
-    cy = float(room_pts[:, 1].mean())
+    # Use Shapely centroid (more accurate than vertex mean for non-convex rooms)
+    centroid = room_poly.centroid
+    cx, cy = float(centroid.x), float(centroid.y)
+
+    # Scale DiffuScene output to match this room's size.
+    # DiffuScene trains on rooms up to 6×6m; translation range ≈ ±2.76m per axis.
+    # Our room may be much smaller, so scale positions proportionally.
+    room_bounds = room_poly.bounds  # (minx, miny, maxx, maxy)
+    room_half_x = (room_bounds[2] - room_bounds[0]) / 2.0
+    room_half_y = (room_bounds[3] - room_bounds[1]) / 2.0
+    ds_half = 2.76  # half of DiffuScene training translation range
+    scale = min(room_half_x / ds_half, room_half_y / ds_half, 1.0) * 0.85  # 0.85 keeps items off walls
 
     class_map = _CLASS_MAPS[room_type]
 
@@ -157,9 +166,10 @@ def _diffuscene_place_room(room, scene: Scene, seed: int = 0) -> list[FurnitureP
         if item is None:
             continue
 
-        # Map DiffuScene room-centered coordinates to our room space
-        ox = cx + ds_item.x
-        oy = cy + ds_item.y
+        # Map DiffuScene room-centered coordinates to our room space,
+        # scaled to fit this room's actual dimensions
+        ox = cx + ds_item.x * scale
+        oy = cy + ds_item.y * scale
         rot = ds_item.angle_rad
         w, d, _ = item.dims
 

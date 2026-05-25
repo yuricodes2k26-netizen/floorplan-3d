@@ -22,11 +22,21 @@ function computeStartPos(sc: Scene): { x: number; z: number } {
   if (!room || room.polygon.length === 0) return { x: 1, z: 1 };
   const xs = room.polygon.map(v => v.x);
   const ys = room.polygon.map(v => v.y);
+  // Polygon centroid (more accurate than vertex mean for L-shaped rooms)
+  const n = xs.length;
+  let area = 0, cx = 0, cy = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const cross = xs[i] * ys[j] - xs[j] * ys[i];
+    area += cross;
+    cx += (xs[i] + xs[j]) * cross;
+    cy += (ys[i] + ys[j]) * cross;
+  }
+  area /= 2;
+  cx /= (6 * area);
+  cy /= (6 * area);
   // GLB exporter: R_x(-π/2) maps internal y → Three.js -z
-  return {
-    x: xs.reduce((a, b) => a + b, 0) / xs.length,
-    z: -(ys.reduce((a, b) => a + b, 0) / ys.length),
-  };
+  return { x: cx, z: -cy };
 }
 
 export default function WalkthroughPage() {
